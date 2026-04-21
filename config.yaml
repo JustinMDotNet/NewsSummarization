@@ -1,0 +1,122 @@
+# Shared configuration for the 4 News Summarization notebooks.
+# Edit values here once; every notebook re-loads them on its first cell
+# (notebooks call `importlib.reload(config_loader)` so kernel restart is
+# not required after editing this file).
+
+# Run mode
+subsample: false              # true = quick smoke test on subsets below
+train_size: 1000              # only used when subsample: true
+val_size:   200
+test_size:  200
+
+# Cache rebuild controls. Each notebook still WRITES its caches regardless
+# of these flags; setting one to true just makes that notebook ignore the
+# existing on-disk artifacts and recompute from scratch.
+force_rebuild:
+  data:     false             # 01_setup_and_data
+  baseline: false             # 02_baseline_bilstm
+  bart:     true              # 03_bart_finetune
+  preds:    true              # 04_evaluation (regenerate when models change)
+
+# Reproducibility
+seed: 42
+
+# Cache layout
+cache_root: ./ai574_cache
+
+# Baseline (BiLSTM + Bahdanau)
+baseline:
+  vocab_size:  30000
+  max_art_len: 400
+  max_sum_len: 80              # p95 of summary length is ~60 words
+  emb_dim:     256
+  enc_units:   512             # per direction; decoder uses 2 * enc_units
+  epochs:      6               # smoke used 2
+  batch_size:  128
+  lr:          3.0e-4          # 1e-3 diverges under bf16 for from-scratch seq2seq
+  patience:    2
+  log_every:   25
+  train_limit: 40000           # cap to bound wall time; null = full split
+  min_sum_len: 12              # block EOS for first N decode steps
+
+# BART fine-tune
+# Two profiles. Each writes to its own checkpoint + export folder so the
+# fast and overnight runs don't stomp on each other:
+#   ai574_cache/checkpoints/bart_facebook_bart-large_<profile>/
+#   ai574_cache/bart_summarizer_<profile>/
+
+bart_profile: overnight         # "fast" | "overnight"
+
+bart_fast:
+  ckpt:                facebook/bart-large
+  max_input_smoke:     384
+  max_input_full:      512
+  max_target_smoke:    96
+  max_target_full:     128
+  num_epochs:          2
+  train_batch_size:    16
+  grad_accum_steps:    1                 # effective batch = train_batch_size * grad_accum
+  eval_bs_train_loop:  64
+  lr:                  2.0e-5            # fp16 + grad scaler stable here
+  weight_decay:        0.01
+  warmup_ratio:        0.05
+  label_smoothing:     0.1
+  logging_steps:       50
+  eval_strategy:       "no"              # skip eval to save wall-clock
+  load_best_model:     false             # no eval -> nothing to compare
+  eval_subset:         null              # null = full validation set if used
+  predict_with_generate: false           # ROUGE eval at training time is slow
+
+bart_overnight:
+  ckpt:                facebook/bart-large
+  max_input_smoke:     384
+  max_input_full:      512
+  max_target_smoke:    96
+  max_target_full:     128
+  num_epochs:          3                 # canonical BART-CNN/DM recipe
+  train_batch_size:    16
+  grad_accum_steps:    2                 # effective batch 32 -> +0.3 ROUGE
+  eval_bs_train_loop:  64
+  lr:                  3.0e-5            # slightly higher for the larger eff batch
+  weight_decay:        0.01
+  warmup_ratio:        0.06
+  label_smoothing:     0.1
+  logging_steps:       50
+  eval_strategy:       "epoch"           # eval each epoch on a subset of validation
+  load_best_model:     true              # save the best-eval-loss epoch's weights
+  eval_subset:         2000              # validate on 2k random rows (full 13k is slow)
+  predict_with_generate: false           # eval_loss is enough for best-model selection
+
+# Fallback for any code path still reading `bart:` directly.
+bart:
+  ckpt:                facebook/bart-large
+  max_input_smoke:     384
+  max_input_full:      512
+  max_target_smoke:    96
+  max_target_full:     128
+  num_epochs:          2
+  train_batch_size:    16
+  eval_bs_train_loop:  64
+  lr:                  2.0e-5
+  weight_decay:        0.01
+  warmup_ratio:        0.05
+  label_smoothing:     0.1
+  logging_steps:       50
+
+# Eval / generation
+eval:
+  n_eval_smoke:           200          # rows used for ROUGE/BLEU
+  n_eval_full:            1500
+  bart_eval_bs_smoke:     128          # batch at generation time
+  bart_eval_bs_full:      32           # beam=4 inflates effective batch
+  num_beams_smoke:        1            # greedy
+  num_beams_full:         4
+  max_gen_smoke:          96
+  max_gen_full:           142
+  min_gen_smoke:          32
+  min_gen_full:           56
+  length_penalty_smoke:   1.0
+  length_penalty_full:    2.0
+  early_stopping_smoke:   false
+  early_stopping_full:    true
+  no_repeat_ngram:        3

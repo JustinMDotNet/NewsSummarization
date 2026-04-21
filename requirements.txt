@@ -1,0 +1,26 @@
+# Pinned dependencies for the AI 574 News Summarization project.
+# Tested with Python 3.13 on Windows with a recent CUDA GPU (CUDA 12.8 wheels).
+# Install PyTorch separately from the official CUDA wheel index, then
+# install everything below from PyPI:
+#
+#   pip install --upgrade --index-url https://download.pytorch.org/whl/cu128 torch
+#   pip install -r requirements.txt
+#
+# CPU-only fallback (much slower, fine for nb05 demo):
+#   pip install torch
+#   pip install -r requirements.txt
+
+transformers>=4.45,<4.50
+datasets>=2.18
+accelerate>=0.30
+evaluate
+rouge_score
+sacrebleu
+nltk
+sentencepiece
+psutil
+PyYAML
+numpy
+pandas
+matplotlib
+tqdm
